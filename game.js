@@ -151,6 +151,7 @@ let player;
 let enemies = [];
 let balls = [];
 let particles = [];
+let floatingTexts = [];
 let waveBannerTimer = 0;
 
 function createPlayer() {
@@ -233,6 +234,10 @@ function spawnParticles(x, y, color, count = 14) {
   }
 }
 
+function spawnFloatingText(x, y, text, color = '#facc15') {
+  floatingTexts.push({ x, y, text, color, life: 0.75, maxLife: 0.75 });
+}
+
 function triggerShake(intensity, duration) {
   shakeIntensity = intensity;
   shakeTime = duration;
@@ -245,6 +250,7 @@ function startGame() {
   enemies = [];
   balls = [];
   particles = [];
+  floatingTexts = [];
   spawnWave(wave);
   updateHUD();
 
@@ -330,6 +336,17 @@ function triggerDash() {
   player.invulnTimer = Math.max(player.invulnTimer, 0.22);
   spawnParticles(player.x, player.y, '#38bdf8', 10);
   playSound('dash');
+
+  // Reward close-call dodge if an enemy ball is nearby
+  for (const b of balls) {
+    if (b.owner === 'enemy' && !b.dodged && Math.hypot(b.x - player.x, b.y - player.y) < 130) {
+      b.dodged = true;
+      const pts = 50 * wave;
+      score += pts;
+      spawnFloatingText(player.x, player.y - 26, `DODGE! +${pts}`, '#38bdf8');
+      break;
+    }
+  }
 }
 
 function triggerCatch() {
@@ -625,6 +642,7 @@ function update(dt) {
           triggerShake(6, 0.15);
           playSound('hit');
           score += 100 * wave;
+          spawnFloatingText(enemy.x, enemy.y - 20, `+${100 * wave}`, '#f8fafc');
           enemies.splice(j, 1);
           b.owner = 'neutral';
           b.vx = 0;
@@ -714,10 +732,20 @@ function update(dt) {
     if (p.life <= 0) particles.splice(i, 1);
   }
 
+  // Floating texts update
+  for (let i = floatingTexts.length - 1; i >= 0; i--) {
+    const ft = floatingTexts[i];
+    ft.y -= 36 * dt;
+    ft.life -= dt;
+    if (ft.life <= 0) floatingTexts.splice(i, 1);
+  }
+
   // Next wave check
   if (enemies.length === 0) {
+    const roundBonus = 250 * wave;
     wave += 1;
-    score += 250;
+    score += roundBonus;
+    spawnFloatingText(ARENA.width / 2, ARENA.height / 2 - 40, `ROUND CLEAR +${roundBonus}`, '#4ade80');
     spawnWave(wave);
   }
 
@@ -1003,6 +1031,16 @@ function draw() {
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
     ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Draw floating score texts
+  ctx.font = 'bold 16px Segoe UI, sans-serif';
+  ctx.textAlign = 'center';
+  for (const ft of floatingTexts) {
+    ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+    ctx.fillStyle = ft.color;
+    ctx.fillText(ft.text, ft.x, ft.y);
   }
   ctx.globalAlpha = 1;
 
