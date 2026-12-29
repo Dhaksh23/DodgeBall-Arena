@@ -187,6 +187,9 @@ function createPlayer() {
     catchCooldownMax: 0.75,
     catchFlashTimer: 0,
     damageFlashTimer: 0,
+    throwAnimTimer: 0,
+    celebrateTimer: 0,
+    animTime: 0,
     dashVx: 0,
     dashVy: 0,
     color: '#38bdf8',
@@ -427,6 +430,7 @@ function playerThrow() {
   balls.push(createBall(bx, by, Math.cos(angle) * speed, Math.sin(angle) * speed, 'player'));
   player.hasBall = false;
   player.throwCooldown = player.throwCooldownMax;
+  player.throwAnimTimer = 0.18;
   tutorialProgress.thrown = true;
   playSound('throw');
 }
@@ -487,6 +491,13 @@ function update(dt) {
   if (player.damageFlashTimer > 0) {
     player.damageFlashTimer = Math.max(0, player.damageFlashTimer - dt);
   }
+  if (player.throwAnimTimer > 0) {
+    player.throwAnimTimer = Math.max(0, player.throwAnimTimer - dt);
+  }
+  if (player.celebrateTimer > 0) {
+    player.celebrateTimer = Math.max(0, player.celebrateTimer - dt);
+  }
+  player.animTime += dt;
 
   // Player movement
   if (player.dashTimer > 0) {
@@ -929,6 +940,8 @@ function update(dt) {
     const roundBonus = 250 * wave;
     wave += 1;
     score += roundBonus;
+    player.celebrateTimer = 1.0;
+    spawnParticles(player.x, player.y, '#4ade80', 24);
     spawnFloatingText(ARENA.width / 2, ARENA.height / 2 - 40, `ROUND CLEAR +${roundBonus}`, '#4ade80');
     spawnWave(wave);
   }
@@ -1196,20 +1209,56 @@ function draw() {
     }
   }
 
-  // Draw player
+  // Draw player with smooth procedural sprite animations
   const blink = player.invulnTimer > 0 && Math.floor(player.invulnTimer * 16) % 2 === 0;
   if (!blink) {
-    ctx.fillStyle = player.color;
+    const speedMag = Math.hypot(player.vx || 0, player.vy || 0);
+    const isMoving = speedMag > 25;
+    let scaleX = 1;
+    let scaleY = 1;
+    let offsetY = 0;
+
+    if (player.celebrateTimer > 0) {
+      // Celebrating: joyful bounce
+      offsetY = -Math.abs(Math.sin(player.animTime * 14)) * 10;
+      scaleX = 1 + Math.sin(player.animTime * 14) * 0.08;
+      scaleY = 1 - Math.sin(player.animTime * 14) * 0.08;
+    } else if (player.dashTimer > 0) {
+      // Dodging: sleek dash stretch
+      scaleX = 1.25;
+      scaleY = 0.8;
+    } else if (player.throwAnimTimer > 0) {
+      // Throwing: forward lunge squash/stretch
+      scaleX = 1.18;
+      scaleY = 0.86;
+    } else if (player.damageFlashTimer > 0) {
+      // Getting hit: recoil squash
+      scaleX = 0.85;
+      scaleY = 1.15;
+    } else if (isMoving) {
+      // Running: subtle rhythmic stride bob
+      const bob = Math.sin(player.animTime * 16);
+      scaleX = 1 + bob * 0.06;
+      scaleY = 1 - bob * 0.06;
+      offsetY = Math.abs(bob) * -2.5;
+    }
+
+    ctx.save();
+    ctx.translate(player.x, player.y + offsetY);
+    ctx.scale(scaleX, scaleY);
+
+    ctx.fillStyle = player.damageFlashTimer > 0 ? '#f43f5e' : player.color;
     ctx.shadowColor = player.color;
     ctx.shadowBlur = 16;
     ctx.beginPath();
-    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+    ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
     ctx.fill();
     ctx.shadowBlur = 0;
 
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2.5;
     ctx.stroke();
+    ctx.restore();
 
     // Catch window animation ring
     if (player.catchTimer > 0) {
