@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DodgeBall Arena</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-wrapper">
+    <header class="hud">
+      <div class="hud-group">
+        <div class="stat">
+          <span class="label">SCORE</span>
+          <span id="scoreValue" class="value">0</span>
+        </div>
+        <div class="stat">
+          <span class="label">WAVE</span>
+          <span id="waveValue" class="value">1</span>
+        </div>
+        <div class="stat">
+          <span class="label">BEST</span>
+          <span id="bestValue" class="value">0</span>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <div class="stat">
+          <span class="label">LIVES</span>
+          <div id="livesDisplay" class="lives"></div>
+        </div>
+        <div class="stat">
+          <span class="label">DASH</span>
+          <div class="dash-bar-bg">
+            <div id="dashBar" class="dash-bar-fill"></div>
+          </div>
+        </div>
+        <button id="muteBtn" class="icon-btn" title="Toggle Sound">🔊</button>
+      </div>
+    </header>
+
+    <div class="canvas-container">
+      <canvas id="gameCanvas" width="960" height="600"></canvas>
+
+      <!-- Start Overlay -->
+      <div id="startOverlay" class="overlay active">
+        <h1>DODGEBALL ARENA</h1>
+        <p class="subtitle">Dodge incoming fire. Grab balls. Eliminate the opposition.</p>
+        <div class="controls-grid">
+          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>Arrows</kbd> — Move</div>
+          <div><kbd>Mouse</kbd> + <kbd>Left Click</kbd> — Aim &amp; Throw</div>
+          <div><kbd>Space</kbd> or <kbd>Shift</kbd> — Dash (Invulnerable)</div>
+          <div><kbd>P</kbd> or <kbd>Esc</kbd> — Pause</div>
+        </div>
+        <button id="startBtn" class="primary-btn">ENTER ARENA</button>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="pauseOverlay" class="overlay">
+        <h2>PAUSED</h2>
+        <button id="resumeBtn" class="primary-btn">RESUME</button>
+        <button id="restartPauseBtn" class="secondary-btn">RESTART</button>
+      </div>
+
+      <!-- Game Over Overlay -->
+      <div id="gameOverOverlay" class="overlay">
+        <h2>KNOCKED OUT!</h2>
+        <p class="final-stats">
+          Final Score: <span id="finalScore">0</span> &nbsp;|&nbsp; Wave Reached: <span id="finalWave">1</span>
+        </p>
+        <button id="restartBtn" class="primary-btn">PLAY AGAIN</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,763 @@
+// DodgeBall Arena - Complete 2D HTML5 Canvas Game
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// UI Elements
+const scoreEl = document.getElementById('scoreValue');
+const waveEl = document.getElementById('waveValue');
+const bestEl = document.getElementById('bestValue');
+const livesEl = document.getElementById('livesDisplay');
+const dashBarEl = document.getElementById('dashBar');
+const muteBtn = document.getElementById('muteBtn');
+
+const startOverlay = document.getElementById('startOverlay');
+const pauseOverlay = document.getElementById('pauseOverlay');
+const gameOverOverlay = document.getElementById('gameOverOverlay');
+const finalScoreEl = document.getElementById('finalScore');
+const finalWaveEl = document.getElementById('finalWave');
+
+document.getElementById('startBtn').addEventListener('click', startGame);
+document.getElementById('resumeBtn').addEventListener('click', togglePause);
+document.getElementById('restartPauseBtn').addEventListener('click', startGame);
+document.getElementById('restartBtn').addEventListener('click', startGame);
+
+// Audio Synthesizer (Web Audio API)
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let audioCtx = null;
+let isMuted = false;
+
+muteBtn.addEventListener('click', () => {
+  isMuted = !isMuted;
+  muteBtn.textContent = isMuted ? '🔇' : '🔊';
+});
+
+function playSound(type) {
+  if (isMuted) return;
+  if (!audioCtx) audioCtx = new AudioCtx();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  const now = audioCtx.currentTime;
+  if (type === 'throw') {
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(320, now);
+    osc.frequency.exponentialRampToValueAtTime(140, now + 0.12);
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+    osc.start(now);
+    osc.stop(now + 0.12);
+  } else if (type === 'hit') {
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(180, now);
+    osc.frequency.exponentialRampToValueAtTime(45, now + 0.22);
+    gain.gain.setValueAtTime(0.25, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
+    osc.start(now);
+    osc.stop(now + 0.22);
+  } else if (type === 'pickup') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(440, now);
+    osc.frequency.exponentialRampToValueAtTime(660, now + 0.08);
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+    osc.start(now);
+    osc.stop(now + 0.08);
+  } else if (type === 'dash') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.exponentialRampToValueAtTime(520, now + 0.1);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+    osc.start(now);
+    osc.stop(now + 0.1);
+  } else if (type === 'wave') {
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(330, now);
+    osc.frequency.setValueAtTime(440, now + 0.08);
+    osc.frequency.setValueAtTime(660, now + 0.16);
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+    osc.start(now);
+    osc.stop(now + 0.35);
+  }
+}
+
+// Game State
+const ARENA = {
+  width: canvas.width,
+  height: canvas.height,
+  padding: 24,
+};
+
+let gameState = 'start'; // 'start', 'playing', 'paused', 'gameover'
+let score = 0;
+let wave = 1;
+let bestScore = Number(localStorage.getItem('dodgeball_best') || 0);
+bestEl.textContent = bestScore;
+
+let lastTime = 0;
+let shakeTime = 0;
+let shakeIntensity = 0;
+
+// Input State
+const keys = {};
+const mouse = { x: ARENA.width / 2, y: ARENA.height / 2, down: false };
+
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if ((k === 'p' || k === 'escape') && (gameState === 'playing' || gameState === 'paused')) {
+    togglePause();
+  }
+  if ((k === ' ' || k === 'shift') && gameState === 'playing') {
+    e.preventDefault();
+    triggerDash();
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  keys[e.key.toLowerCase()] = false;
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  mouse.x = (e.clientX - rect.left) * scaleX;
+  mouse.y = (e.clientY - rect.top) * scaleY;
+});
+
+canvas.addEventListener('mousedown', (e) => {
+  if (e.button === 0 && gameState === 'playing') {
+    playerThrow();
+  }
+});
+
+// Entities
+let player;
+let enemies = [];
+let balls = [];
+let particles = [];
+let waveBannerTimer = 0;
+
+function createPlayer() {
+  return {
+    x: ARENA.width * 0.25,
+    y: ARENA.height / 2,
+    radius: 18,
+    speed: 270,
+    lives: 3,
+    maxLives: 3,
+    hasBall: true,
+    invulnTimer: 0,
+    dashTimer: 0,
+    dashCooldown: 0,
+    dashCooldownMax: 1.6,
+    dashVx: 0,
+    dashVy: 0,
+    color: '#38bdf8',
+  };
+}
+
+function createEnemy(x, y, speedMult) {
+  return {
+    x,
+    y,
+    radius: 18,
+    speed: (125 + Math.random() * 35) * speedMult,
+    hasBall: Math.random() < 0.65,
+    aimTimer: 0.8 + Math.random() * 1.2,
+    aimDuration: Math.max(0.45, 0.9 - wave * 0.04),
+    isAiming: false,
+    strafeDir: Math.random() < 0.5 ? 1 : -1,
+    strafeTimer: 1 + Math.random() * 1.5,
+    color: '#f43f5e',
+  };
+}
+
+function createBall(x, y, vx, vy, owner) {
+  return {
+    x,
+    y,
+    vx,
+    vy,
+    radius: 10,
+    owner, // 'player', 'enemy', or 'neutral'
+    bounces: 0,
+    maxBounces: 3,
+    trail: [],
+  };
+}
+
+function spawnParticles(x, y, color, count = 14) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 60 + Math.random() * 200;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      radius: 2 + Math.random() * 4,
+      life: 0.35 + Math.random() * 0.3,
+      maxLife: 0.65,
+      color,
+    });
+  }
+}
+
+function triggerShake(intensity, duration) {
+  shakeIntensity = intensity;
+  shakeTime = duration;
+}
+
+function startGame() {
+  score = 0;
+  wave = 1;
+  player = createPlayer();
+  enemies = [];
+  balls = [];
+  particles = [];
+  spawnWave(wave);
+  updateHUD();
+
+  startOverlay.classList.remove('active');
+  pauseOverlay.classList.remove('active');
+  gameOverOverlay.classList.remove('active');
+  gameState = 'playing';
+  lastTime = performance.now();
+  requestAnimationFrame(gameLoop);
+}
+
+function togglePause() {
+  if (gameState === 'playing') {
+    gameState = 'paused';
+    pauseOverlay.classList.add('active');
+  } else if (gameState === 'paused') {
+    gameState = 'playing';
+    pauseOverlay.classList.remove('active');
+    lastTime = performance.now();
+    requestAnimationFrame(gameLoop);
+  }
+}
+
+function gameOver() {
+  gameState = 'gameover';
+  if (score > bestScore) {
+    bestScore = score;
+    localStorage.setItem('dodgeball_best', String(bestScore));
+    bestEl.textContent = bestScore;
+  }
+  finalScoreEl.textContent = score;
+  finalWaveEl.textContent = wave;
+  gameOverOverlay.classList.add('active');
+}
+
+function spawnWave(waveNum) {
+  enemies = [];
+  const count = Math.min(2 + waveNum, 9);
+  const speedMult = 1 + (waveNum - 1) * 0.08;
+
+  for (let i = 0; i < count; i++) {
+    const x = ARENA.width * 0.62 + Math.random() * (ARENA.width * 0.3);
+    const y = ARENA.padding + 40 + Math.random() * (ARENA.height - ARENA.padding * 2 - 80);
+    enemies.push(createEnemy(x, y, speedMult));
+  }
+
+  // Spawn a couple of neutral balls in the center
+  const neutralCount = Math.max(2, 4 - balls.filter((b) => b.owner === 'neutral').length);
+  for (let i = 0; i < neutralCount; i++) {
+    const bx = ARENA.width * 0.45 + Math.random() * (ARENA.width * 0.1);
+    const by = ARENA.padding + 50 + Math.random() * (ARENA.height - ARENA.padding * 2 - 100);
+    balls.push(createBall(bx, by, 0, 0, 'neutral'));
+  }
+
+  waveBannerTimer = 1.6;
+  playSound('wave');
+}
+
+function triggerDash() {
+  if (player.dashCooldown > 0 || player.dashTimer > 0) return;
+
+  let dx = 0;
+  let dy = 0;
+  if (keys['w'] || keys['arrowup']) dy -= 1;
+  if (keys['s'] || keys['arrowdown']) dy += 1;
+  if (keys['a'] || keys['arrowleft']) dx -= 1;
+  if (keys['d'] || keys['arrowright']) dx += 1;
+
+  if (dx === 0 && dy === 0) {
+    const angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+    dx = Math.cos(angle);
+    dy = Math.sin(angle);
+  } else {
+    const len = Math.hypot(dx, dy);
+    dx /= len;
+    dy /= len;
+  }
+
+  player.dashVx = dx * 720;
+  player.dashVy = dy * 720;
+  player.dashTimer = 0.16;
+  player.dashCooldown = player.dashCooldownMax;
+  player.invulnTimer = Math.max(player.invulnTimer, 0.22);
+  spawnParticles(player.x, player.y, '#38bdf8', 10);
+  playSound('dash');
+}
+
+function playerThrow() {
+  if (!player.hasBall) return;
+  const angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+  const speed = 640;
+  const bx = player.x + Math.cos(angle) * (player.radius + 12);
+  const by = player.y + Math.sin(angle) * (player.radius + 12);
+  balls.push(createBall(bx, by, Math.cos(angle) * speed, Math.sin(angle) * speed, 'player'));
+  player.hasBall = false;
+  playSound('throw');
+}
+
+function updateHUD() {
+  scoreEl.textContent = score;
+  waveEl.textContent = wave;
+  bestEl.textContent = bestScore;
+
+  livesEl.innerHTML = '';
+  for (let i = 0; i < player.maxLives; i++) {
+    const heart = document.createElement('div');
+    heart.className = 'heart' + (i >= player.lives ? ' lost' : '');
+    livesEl.appendChild(heart);
+  }
+
+  const dashPct = Math.max(0, 1 - player.dashCooldown / player.dashCooldownMax) * 100;
+  dashBarEl.style.width = `${dashPct}%`;
+}
+
+function clampToArena(entity) {
+  const minX = ARENA.padding + entity.radius;
+  const maxX = ARENA.width - ARENA.padding - entity.radius;
+  const minY = ARENA.padding + entity.radius;
+  const maxY = ARENA.height - ARENA.padding - entity.radius;
+  entity.x = Math.max(minX, Math.min(maxX, entity.x));
+  entity.y = Math.max(minY, Math.min(maxY, entity.y));
+}
+
+function update(dt) {
+  if (waveBannerTimer > 0) waveBannerTimer -= dt;
+  if (shakeTime > 0) shakeTime -= dt;
+
+  // Player timers
+  if (player.invulnTimer > 0) player.invulnTimer -= dt;
+  if (player.dashCooldown > 0) {
+    player.dashCooldown = Math.max(0, player.dashCooldown - dt);
+  }
+
+  // Player movement
+  if (player.dashTimer > 0) {
+    player.dashTimer -= dt;
+    player.x += player.dashVx * dt;
+    player.y += player.dashVy * dt;
+  } else {
+    let dx = 0;
+    let dy = 0;
+    if (keys['w'] || keys['arrowup']) dy -= 1;
+    if (keys['s'] || keys['arrowdown']) dy += 1;
+    if (keys['a'] || keys['arrowleft']) dx -= 1;
+    if (keys['d'] || keys['arrowright']) dx += 1;
+
+    if (dx !== 0 || dy !== 0) {
+      const len = Math.hypot(dx, dy);
+      player.x += (dx / len) * player.speed * dt;
+      player.y += (dy / len) * player.speed * dt;
+    }
+  }
+  clampToArena(player);
+
+  // Enemies update
+  for (const enemy of enemies) {
+    enemy.strafeTimer -= dt;
+    if (enemy.strafeTimer <= 0) {
+      enemy.strafeDir *= -1;
+      enemy.strafeTimer = 1 + Math.random() * 1.5;
+    }
+
+    const toPlayerX = player.x - enemy.x;
+    const toPlayerY = player.y - enemy.y;
+    const distToPlayer = Math.hypot(toPlayerX, toPlayerY) || 1;
+
+    if (!enemy.hasBall) {
+      // Seek nearest neutral ball
+      let nearest = null;
+      let bestDist = Infinity;
+      for (const b of balls) {
+        if (b.owner === 'neutral') {
+          const d = Math.hypot(b.x - enemy.x, b.y - enemy.y);
+          if (d < bestDist) {
+            bestDist = d;
+            nearest = b;
+          }
+        }
+      }
+      if (nearest) {
+        const ang = Math.atan2(nearest.y - enemy.y, nearest.x - enemy.x);
+        enemy.x += Math.cos(ang) * enemy.speed * dt;
+        enemy.y += Math.sin(ang) * enemy.speed * dt;
+      } else {
+        // Strafe
+        enemy.y += enemy.strafeDir * enemy.speed * 0.7 * dt;
+      }
+    } else {
+      // Keep medium distance and strafe
+      const desiredDist = 320;
+      const moveRadial = distToPlayer > desiredDist ? 0.5 : -0.4;
+      const nx = toPlayerX / distToPlayer;
+      const ny = toPlayerY / distToPlayer;
+      // Perpendicular strafe
+      const sx = -ny * enemy.strafeDir;
+      const sy = nx * enemy.strafeDir;
+
+      enemy.x += (nx * moveRadial + sx * 0.8) * enemy.speed * dt;
+      enemy.y += (ny * moveRadial + sy * 0.8) * enemy.speed * dt;
+
+      // Aiming & throwing
+      enemy.aimTimer -= dt;
+      if (enemy.aimTimer <= enemy.aimDuration && !enemy.isAiming) {
+        enemy.isAiming = true;
+      }
+      if (enemy.aimTimer <= 0) {
+        const angle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
+        const ballSpeed = Math.min(540, 380 + wave * 18);
+        const bx = enemy.x + Math.cos(angle) * (enemy.radius + 12);
+        const by = enemy.y + Math.sin(angle) * (enemy.radius + 12);
+        balls.push(createBall(bx, by, Math.cos(angle) * ballSpeed, Math.sin(angle) * ballSpeed, 'enemy'));
+        enemy.hasBall = false;
+        enemy.isAiming = false;
+        enemy.aimTimer = 1.2 + Math.random() * 1.4;
+        playSound('throw');
+      }
+    }
+    clampToArena(enemy);
+  }
+
+  // Balls update
+  for (let i = balls.length - 1; i >= 0; i--) {
+    const b = balls[i];
+    if (b.owner !== 'neutral') {
+      b.trail.push({ x: b.x, y: b.y });
+      if (b.trail.length > 8) b.trail.shift();
+    } else {
+      b.trail = [];
+    }
+
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+
+    // Wall collisions
+    let bounced = false;
+    if (b.x - b.radius < ARENA.padding) {
+      b.x = ARENA.padding + b.radius;
+      b.vx *= -0.85;
+      bounced = true;
+    } else if (b.x + b.radius > ARENA.width - ARENA.padding) {
+      b.x = ARENA.width - ARENA.padding - b.radius;
+      b.vx *= -0.85;
+      bounced = true;
+    }
+    if (b.y - b.radius < ARENA.padding) {
+      b.y = ARENA.padding + b.radius;
+      b.vy *= -0.85;
+      bounced = true;
+    } else if (b.y + b.radius > ARENA.height - ARENA.padding) {
+      b.y = ARENA.height - ARENA.padding - b.radius;
+      b.vy *= -0.85;
+      bounced = true;
+    }
+
+    if (bounced && b.owner !== 'neutral') {
+      b.bounces++;
+      spawnParticles(b.x, b.y, '#94a3b8', 5);
+      if (b.bounces >= b.maxBounces) {
+        b.owner = 'neutral';
+        b.vx = 0;
+        b.vy = 0;
+      }
+    }
+
+    // Check pickup by player
+    if (b.owner === 'neutral' && !player.hasBall) {
+      const d = Math.hypot(b.x - player.x, b.y - player.y);
+      if (d < player.radius + b.radius + 6) {
+        player.hasBall = true;
+        balls.splice(i, 1);
+        playSound('pickup');
+        continue;
+      }
+    }
+
+    // Check pickup by enemy
+    if (b.owner === 'neutral') {
+      let picked = false;
+      for (const enemy of enemies) {
+        if (!enemy.hasBall && Math.hypot(b.x - enemy.x, b.y - enemy.y) < enemy.radius + b.radius + 4) {
+          enemy.hasBall = true;
+          balls.splice(i, 1);
+          picked = true;
+          break;
+        }
+      }
+      if (picked) continue;
+    }
+
+    // Player ball hitting enemy
+    if (b.owner === 'player') {
+      let hitEnemy = false;
+      for (let j = enemies.length - 1; j >= 0; j--) {
+        const enemy = enemies[j];
+        if (Math.hypot(b.x - enemy.x, b.y - enemy.y) < enemy.radius + b.radius) {
+          spawnParticles(enemy.x, enemy.y, '#f43f5e', 20);
+          triggerShake(6, 0.15);
+          playSound('hit');
+          score += 100 * wave;
+          enemies.splice(j, 1);
+          b.owner = 'neutral';
+          b.vx = 0;
+          b.vy = 0;
+          hitEnemy = true;
+          break;
+        }
+      }
+      if (hitEnemy) continue;
+    }
+
+    // Enemy ball hitting player
+    if (b.owner === 'enemy' && player.invulnTimer <= 0) {
+      if (Math.hypot(b.x - player.x, b.y - player.y) < player.radius + b.radius) {
+        player.lives -= 1;
+        player.invulnTimer = 1.2;
+        spawnParticles(player.x, player.y, '#38bdf8', 22);
+        triggerShake(10, 0.25);
+        playSound('hit');
+        b.owner = 'neutral';
+        b.vx = 0;
+        b.vy = 0;
+        if (player.lives <= 0) {
+          updateHUD();
+          gameOver();
+          return;
+        }
+      }
+    }
+  }
+
+  // Particles update
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vx *= 0.94;
+    p.vy *= 0.94;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  // Next wave check
+  if (enemies.length === 0) {
+    wave += 1;
+    score += 250;
+    spawnWave(wave);
+  }
+
+  updateHUD();
+}
+
+function drawArena() {
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, ARENA.width, ARENA.height);
+
+  // Subtle grid
+  ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
+  ctx.lineWidth = 1;
+  const gridSize = 48;
+  for (let x = ARENA.padding; x <= ARENA.width - ARENA.padding; x += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(x, ARENA.padding);
+    ctx.lineTo(x, ARENA.height - ARENA.padding);
+    ctx.stroke();
+  }
+  for (let y = ARENA.padding; y <= ARENA.height - ARENA.padding; y += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(ARENA.padding, y);
+    ctx.lineTo(ARENA.width - ARENA.padding, y);
+    ctx.stroke();
+  }
+
+  // Center court line
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([12, 10]);
+  ctx.beginPath();
+  ctx.moveTo(ARENA.width / 2, ARENA.padding);
+  ctx.lineTo(ARENA.width / 2, ARENA.height - ARENA.padding);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Center circle
+  ctx.beginPath();
+  ctx.arc(ARENA.width / 2, ARENA.height / 2, 70, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Arena border
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(
+    ARENA.padding,
+    ARENA.padding,
+    ARENA.width - ARENA.padding * 2,
+    ARENA.height - ARENA.padding * 2
+  );
+}
+
+function draw() {
+  ctx.save();
+  if (shakeTime > 0) {
+    const sx = (Math.random() - 0.5) * shakeIntensity * 2;
+    const sy = (Math.random() - 0.5) * shakeIntensity * 2;
+    ctx.translate(sx, sy);
+  }
+
+  drawArena();
+
+  // Aiming line for player when holding a ball
+  if (player.hasBall) {
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.moveTo(player.x, player.y);
+    ctx.lineTo(mouse.x, mouse.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Draw balls
+  for (const b of balls) {
+    const color =
+      b.owner === 'player' ? '#38bdf8' : b.owner === 'enemy' ? '#f43f5e' : '#facc15';
+
+    // Trail
+    for (let i = 0; i < b.trail.length; i++) {
+      const t = b.trail[i];
+      const alpha = ((i + 1) / b.trail.length) * 0.45;
+      ctx.fillStyle = b.owner === 'player' ? `rgba(56,189,248,${alpha})` : `rgba(244,63,94,${alpha})`;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, b.radius * ((i + 1) / b.trail.length), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  // Draw enemies
+  for (const enemy of enemies) {
+    if (enemy.isAiming) {
+      ctx.strokeStyle = 'rgba(244, 63, 94, 0.5)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(enemy.x, enemy.y);
+      ctx.lineTo(player.x, player.y);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = enemy.color;
+    ctx.shadowColor = enemy.color;
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.arc(enemy.x, enemy.y, enemy.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Held ball indicator
+    if (enemy.hasBall) {
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(enemy.x - 12, enemy.y - 12, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Draw player
+  const blink = player.invulnTimer > 0 && Math.floor(player.invulnTimer * 16) % 2 === 0;
+  if (!blink) {
+    ctx.fillStyle = player.color;
+    ctx.shadowColor = player.color;
+    ctx.shadowBlur = 16;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    if (player.hasBall) {
+      const angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(
+        player.x + Math.cos(angle) * (player.radius + 6),
+        player.y + Math.sin(angle) * (player.radius + 6),
+        7,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    }
+  }
+
+  // Draw particles
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Wave banner
+  if (waveBannerTimer > 0) {
+    ctx.fillStyle = `rgba(248, 250, 252, ${Math.min(1, waveBannerTimer)})`;
+    ctx.font = 'bold 36px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`WAVE ${wave}`, ARENA.width / 2, ARENA.height / 2 - 90);
+  }
+
+  ctx.restore();
+}
+
+function gameLoop(timestamp) {
+  if (gameState !== 'playing') return;
+  const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+  lastTime = timestamp;
+
+  update(dt);
+  draw();
+
+  if (gameState === 'playing') {
+    requestAnimationFrame(gameLoop);
+  }
+}
+
+// Initial background render
+drawArena();
