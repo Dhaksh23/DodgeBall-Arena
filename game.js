@@ -149,8 +149,10 @@ function createPlayer() {
   return {
     x: ARENA.width * 0.25,
     y: ARENA.height / 2,
+    vx: 0,
+    vy: 0,
     radius: 18,
-    speed: 270,
+    speed: 280,
     lives: 3,
     maxLives: 3,
     hasBall: true,
@@ -369,11 +371,22 @@ function update(dt) {
     if (keys['a'] || keys['arrowleft']) dx -= 1;
     if (keys['d'] || keys['arrowright']) dx += 1;
 
+    let targetVx = 0;
+    let targetVy = 0;
     if (dx !== 0 || dy !== 0) {
       const len = Math.hypot(dx, dy);
-      player.x += (dx / len) * player.speed * dt;
-      player.y += (dy / len) * player.speed * dt;
+      targetVx = (dx / len) * player.speed;
+      targetVy = (dy / len) * player.speed;
     }
+
+    // Smooth, responsive velocity interpolation
+    const accel = 18;
+    const blend = Math.min(1, accel * dt);
+    player.vx += (targetVx - player.vx) * blend;
+    player.vy += (targetVy - player.vy) * blend;
+
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
   }
   clampToArena(player);
 
