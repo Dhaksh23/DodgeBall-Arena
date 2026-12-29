@@ -182,18 +182,22 @@ function createPlayer() {
 }
 
 function createEnemy(x, y, speedMult) {
+  const roll = Math.random();
+  const pattern = roll < 0.5 ? 'normal' : roll < 0.8 ? 'sniper' : 'spread';
+  const colorMap = { normal: '#f43f5e', sniper: '#a855f7', spread: '#f97316' };
   return {
     x,
     y,
     radius: 18,
     speed: (125 + Math.random() * 35) * speedMult,
+    pattern,
     hasBall: Math.random() < 0.65,
-    aimTimer: 0.8 + Math.random() * 1.2,
-    aimDuration: Math.max(0.45, 0.9 - wave * 0.04),
+    aimTimer: pattern === 'sniper' ? 1.4 + Math.random() * 1.2 : 0.8 + Math.random() * 1.2,
+    aimDuration: pattern === 'sniper' ? 0.95 : Math.max(0.45, 0.9 - wave * 0.04),
     isAiming: false,
     strafeDir: Math.random() < 0.5 ? 1 : -1,
     strafeTimer: 1 + Math.random() * 1.5,
-    color: '#f43f5e',
+    color: colorMap[pattern],
   };
 }
 
@@ -500,17 +504,26 @@ function update(dt) {
         enemy.isAiming = true;
       }
       if (enemy.aimTimer <= 0) {
-        const ballSpeed = Math.min(540, 380 + wave * 18);
-        const leadTime = Math.min(0.45, (distToPlayer / ballSpeed) * 0.65);
+        const baseSpeed = Math.min(540, 380 + wave * 18);
+        const speedMult = enemy.pattern === 'sniper' ? 1.3 : enemy.pattern === 'spread' ? 0.85 : 1;
+        const ballSpeed = baseSpeed * speedMult;
+        const leadScale = enemy.pattern === 'sniper' ? 0.85 : 0.65;
+        const leadTime = Math.min(0.5, (distToPlayer / ballSpeed) * leadScale);
         const targetX = player.x + (player.vx || 0) * leadTime;
         const targetY = player.y + (player.vy || 0) * leadTime;
-        const angle = Math.atan2(targetY - enemy.y, targetX - enemy.x);
-        const bx = enemy.x + Math.cos(angle) * (enemy.radius + 12);
-        const by = enemy.y + Math.sin(angle) * (enemy.radius + 12);
-        balls.push(createBall(bx, by, Math.cos(angle) * ballSpeed, Math.sin(angle) * ballSpeed, 'enemy'));
+        const baseAngle = Math.atan2(targetY - enemy.y, targetX - enemy.x);
+
+        const offsets = enemy.pattern === 'spread' ? [-0.18, 0.18] : [0];
+        for (const offset of offsets) {
+          const angle = baseAngle + offset;
+          const bx = enemy.x + Math.cos(angle) * (enemy.radius + 12);
+          const by = enemy.y + Math.sin(angle) * (enemy.radius + 12);
+          balls.push(createBall(bx, by, Math.cos(angle) * ballSpeed, Math.sin(angle) * ballSpeed, 'enemy'));
+        }
+
         enemy.hasBall = false;
         enemy.isAiming = false;
-        enemy.aimTimer = 1.2 + Math.random() * 1.4;
+        enemy.aimTimer = enemy.pattern === 'sniper' ? 1.8 + Math.random() : 1.1 + Math.random() * 1.3;
         playSound('throw');
       }
     }
