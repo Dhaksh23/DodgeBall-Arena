@@ -402,7 +402,31 @@ function update(dt) {
     const toPlayerY = player.y - enemy.y;
     const distToPlayer = Math.hypot(toPlayerX, toPlayerY) || 1;
 
-    if (!enemy.hasBall) {
+    // Evade incoming player balls
+    let evading = false;
+    for (const b of balls) {
+      if (b.owner === 'player') {
+        const dxB = enemy.x - b.x;
+        const dyB = enemy.y - b.y;
+        const distB = Math.hypot(dxB, dyB);
+        if (distB < 190 && distB > 1) {
+          const bSpeed = Math.hypot(b.vx, b.vy) || 1;
+          const dot = (dxB / distB) * (b.vx / bSpeed) + (dyB / distB) * (b.vy / bSpeed);
+          if (dot > 0.7) {
+            // Sidestep perpendicular to incoming ball
+            const perpX = -b.vy / bSpeed;
+            const perpY = b.vx / bSpeed;
+            const side = (dxB * perpX + dyB * perpY) >= 0 ? 1 : -1;
+            enemy.x += perpX * side * enemy.speed * 1.25 * dt;
+            enemy.y += perpY * side * enemy.speed * 1.25 * dt;
+            evading = true;
+            break;
+          }
+        }
+      }
+    }
+
+    if (!evading && !enemy.hasBall) {
       // Seek nearest neutral ball
       let nearest = null;
       let bestDist = Infinity;
@@ -423,7 +447,7 @@ function update(dt) {
         // Strafe
         enemy.y += enemy.strafeDir * enemy.speed * 0.7 * dt;
       }
-    } else {
+    } else if (!evading && enemy.hasBall) {
       // Keep medium distance and strafe
       const desiredDist = 320;
       const moveRadial = distToPlayer > desiredDist ? 0.5 : -0.4;
@@ -436,14 +460,17 @@ function update(dt) {
       enemy.x += (nx * moveRadial + sx * 0.8) * enemy.speed * dt;
       enemy.y += (ny * moveRadial + sy * 0.8) * enemy.speed * dt;
 
-      // Aiming & throwing
+      // Aiming & throwing with predictive lead
       enemy.aimTimer -= dt;
       if (enemy.aimTimer <= enemy.aimDuration && !enemy.isAiming) {
         enemy.isAiming = true;
       }
       if (enemy.aimTimer <= 0) {
-        const angle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
         const ballSpeed = Math.min(540, 380 + wave * 18);
+        const leadTime = Math.min(0.45, (distToPlayer / ballSpeed) * 0.65);
+        const targetX = player.x + (player.vx || 0) * leadTime;
+        const targetY = player.y + (player.vy || 0) * leadTime;
+        const angle = Math.atan2(targetY - enemy.y, targetX - enemy.x);
         const bx = enemy.x + Math.cos(angle) * (enemy.radius + 12);
         const by = enemy.y + Math.sin(angle) * (enemy.radius + 12);
         balls.push(createBall(bx, by, Math.cos(angle) * ballSpeed, Math.sin(angle) * ballSpeed, 'enemy'));
