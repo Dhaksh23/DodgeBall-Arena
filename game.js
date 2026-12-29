@@ -617,10 +617,24 @@ function update(dt) {
 
         enemy.hasBall = false;
         enemy.isAiming = false;
-        enemy.aimTimer = enemy.pattern === 'sniper' ? 1.8 + Math.random() : 1.1 + Math.random() * 1.3;
+        const baseCooldown = enemy.pattern === 'sniper' ? 1.8 : 1.1;
+        enemy.aimTimer = Math.max(0.55, baseCooldown - wave * 0.06) + Math.random() * 0.9;
         playSound('throw');
       }
     }
+    // Tactical separation from other enemies to avoid clumping
+    for (const other of enemies) {
+      if (other === enemy) continue;
+      const dxE = enemy.x - other.x;
+      const dyE = enemy.y - other.y;
+      const distE = Math.hypot(dxE, dyE);
+      if (distE > 0 && distE < 72) {
+        const push = (72 - distE) / 72;
+        enemy.x += (dxE / distE) * push * 90 * dt;
+        enemy.y += (dyE / distE) * push * 90 * dt;
+      }
+    }
+
     clampToArena(enemy);
   }
 
