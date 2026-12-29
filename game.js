@@ -122,6 +122,10 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     triggerDash();
   }
+  if (k === 'e' && gameState === 'playing') {
+    e.preventDefault();
+    triggerCatch();
+  }
 });
 
 window.addEventListener('keyup', (e) => {
@@ -166,6 +170,11 @@ function createPlayer() {
     dashCooldownMax: 1.6,
     throwCooldown: 0,
     throwCooldownMax: 0.45,
+    catchTimer: 0,
+    catchWindow: 0.28,
+    catchCooldown: 0,
+    catchCooldownMax: 0.75,
+    catchFlashTimer: 0,
     dashVx: 0,
     dashVy: 0,
     color: '#38bdf8',
@@ -318,6 +327,12 @@ function triggerDash() {
   playSound('dash');
 }
 
+function triggerCatch() {
+  if (player.hasBall || player.catchCooldown > 0 || player.catchTimer > 0) return;
+  player.catchTimer = player.catchWindow;
+  player.catchCooldown = player.catchCooldownMax;
+}
+
 function playerThrow() {
   if (!player.hasBall || player.throwCooldown > 0) return;
   const angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
@@ -366,6 +381,15 @@ function update(dt) {
   }
   if (player.throwCooldown > 0) {
     player.throwCooldown = Math.max(0, player.throwCooldown - dt);
+  }
+  if (player.catchTimer > 0) {
+    player.catchTimer = Math.max(0, player.catchTimer - dt);
+  }
+  if (player.catchCooldown > 0) {
+    player.catchCooldown = Math.max(0, player.catchCooldown - dt);
+  }
+  if (player.catchFlashTimer > 0) {
+    player.catchFlashTimer = Math.max(0, player.catchFlashTimer - dt);
   }
 
   // Player movement
@@ -583,9 +607,21 @@ function update(dt) {
       if (hitEnemy) continue;
     }
 
-    // Enemy ball hitting player
-    if (b.owner === 'enemy' && player.invulnTimer <= 0) {
-      if (Math.hypot(b.x - player.x, b.y - player.y) < player.radius + b.radius) {
+    // Enemy ball hitting or caught by player
+    if (b.owner === 'enemy') {
+      const distToPlayer = Math.hypot(b.x - player.x, b.y - player.y);
+      if (player.catchTimer > 0 && !player.hasBall && distToPlayer < player.radius + b.radius + 14) {
+        player.hasBall = true;
+        player.catchTimer = 0;
+        player.catchFlashTimer = 0.3;
+        player.invulnTimer = Math.max(player.invulnTimer, 0.25);
+        score += 150 * wave;
+        spawnParticles(player.x, player.y, '#facc15', 18);
+        playSound('pickup');
+        balls.splice(i, 1);
+        continue;
+      }
+      if (player.invulnTimer <= 0 && distToPlayer < player.radius + b.radius) {
         player.lives -= 1;
         player.invulnTimer = 1.2;
         spawnParticles(player.x, player.y, '#38bdf8', 22);
@@ -856,6 +892,30 @@ function draw() {
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2.5;
     ctx.stroke();
+
+    // Catch window animation ring
+    if (player.catchTimer > 0) {
+      const progress = 1 - player.catchTimer / player.catchWindow;
+      ctx.strokeStyle = `rgba(250, 204, 21, ${0.85 - progress * 0.4})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.radius + 8 + progress * 10, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Successful catch flash & popup
+    if (player.catchFlashTimer > 0) {
+      ctx.strokeStyle = `rgba(56, 189, 248, ${player.catchFlashTimer / 0.3})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.radius + 16, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = `rgba(250, 204, 21, ${player.catchFlashTimer / 0.3})`;
+      ctx.font = 'bold 16px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('CATCH!', player.x, player.y - player.radius - 14);
+    }
 
     if (player.hasBall) {
       const angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
