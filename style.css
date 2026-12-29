@@ -123,6 +123,12 @@ body {
   transform: scale(0.95);
 }
 
+#volumeSlider {
+  width: 76px;
+  accent-color: #38bdf8;
+  cursor: pointer;
+}
+
 .canvas-container {
   position: relative;
   width: 960px;

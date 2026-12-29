@@ -13,6 +13,7 @@ const bestEl = document.getElementById('bestValue');
 const livesEl = document.getElementById('livesDisplay');
 const dashBarEl = document.getElementById('dashBar');
 const muteBtn = document.getElementById('muteBtn');
+const volumeSlider = document.getElementById('volumeSlider');
 
 const startOverlay = document.getElementById('startOverlay');
 const pauseOverlay = document.getElementById('pauseOverlay');
@@ -25,25 +26,77 @@ document.getElementById('resumeBtn').addEventListener('click', togglePause);
 document.getElementById('restartPauseBtn').addEventListener('click', startGame);
 document.getElementById('restartBtn').addEventListener('click', startGame);
 
-// Audio Synthesizer (Web Audio API)
+// Audio Synthesizer & Background Music (Web Audio API)
 const AudioCtx = window.AudioContext || window.webkitAudioContext;
 let audioCtx = null;
+let masterGain = null;
+let masterVolume = 0.6;
 let isMuted = false;
+let musicInterval = null;
+let musicStep = 0;
+
+function ensureAudio() {
+  if (!audioCtx) {
+    audioCtx = new AudioCtx();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = isMuted ? 0 : masterVolume;
+    masterGain.connect(audioCtx.destination);
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function updateAudioGain() {
+  if (masterGain && audioCtx) {
+    masterGain.gain.setValueAtTime(isMuted ? 0 : masterVolume, audioCtx.currentTime);
+  }
+}
 
 muteBtn.addEventListener('click', () => {
   isMuted = !isMuted;
   muteBtn.textContent = isMuted ? '🔇' : '🔊';
+  updateAudioGain();
 });
+
+volumeSlider.addEventListener('input', (e) => {
+  masterVolume = Number(e.target.value) / 100;
+  if (masterVolume > 0 && isMuted) {
+    isMuted = false;
+    muteBtn.textContent = '🔊';
+  }
+  updateAudioGain();
+});
+
+function startMusic() {
+  if (musicInterval) return;
+  const bassNotes = [110, 110, 130.81, 146.83, 110, 110, 164.81, 146.83];
+  musicInterval = setInterval(() => {
+    if (gameState !== 'playing' || isMuted) return;
+    ensureAudio();
+    const now = audioCtx.currentTime;
+    const freq = bassNotes[musicStep % bassNotes.length];
+    musicStep++;
+
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(gain);
+    gain.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + 0.22);
+  }, 240);
+}
 
 function playSound(type) {
   if (isMuted) return;
-  if (!audioCtx) audioCtx = new AudioCtx();
-  if (audioCtx.state === 'suspended') audioCtx.resume();
+  ensureAudio();
 
   const osc = audioCtx.createOscillator();
   const gain = audioCtx.createGain();
   osc.connect(gain);
-  gain.connect(audioCtx.destination);
+  gain.connect(masterGain);
 
   const now = audioCtx.currentTime;
   if (type === 'throw') {
@@ -278,6 +331,7 @@ function startGame() {
   pauseOverlay.classList.remove('active');
   gameOverOverlay.classList.remove('active');
   gameState = 'playing';
+  startMusic();
   lastTime = performance.now();
   requestAnimationFrame(gameLoop);
 }
