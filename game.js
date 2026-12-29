@@ -575,50 +575,147 @@ function update(dt) {
 }
 
 function drawArena() {
-  ctx.fillStyle = '#0f172a';
+  const p = ARENA.padding;
+  const cw = ARENA.width - p * 2;
+  const ch = ARENA.height - p * 2;
+  const midX = ARENA.width / 2;
+  const midY = ARENA.height / 2;
+
+  // Outer stadium apron
+  ctx.fillStyle = '#070b14';
   ctx.fillRect(0, 0, ARENA.width, ARENA.height);
 
-  // Subtle grid
-  ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
+  // Court base with subtle radial spotlight
+  const courtGrad = ctx.createRadialGradient(midX, midY, 40, midX, midY, cw * 0.65);
+  courtGrad.addColorStop(0, '#162238');
+  courtGrad.addColorStop(1, '#0c1322');
+  ctx.fillStyle = courtGrad;
+  ctx.fillRect(p, p, cw, ch);
+
+  // Alternating court floor bands
+  const bandCount = 10;
+  const bandW = cw / bandCount;
+  for (let i = 0; i < bandCount; i++) {
+    if (i % 2 === 0) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.018)';
+      ctx.fillRect(p + i * bandW, p, bandW, ch);
+    }
+  }
+
+  // Player Zone (left) & Opponent Zone (right)
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.045)';
+  ctx.fillRect(p, p, cw / 2, ch);
+  ctx.fillStyle = 'rgba(244, 63, 94, 0.045)';
+  ctx.fillRect(midX, p, cw / 2, ch);
+
+  // Subtle tactical grid
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.07)';
   ctx.lineWidth = 1;
   const gridSize = 48;
-  for (let x = ARENA.padding; x <= ARENA.width - ARENA.padding; x += gridSize) {
+  for (let x = p + gridSize; x < ARENA.width - p; x += gridSize) {
     ctx.beginPath();
-    ctx.moveTo(x, ARENA.padding);
-    ctx.lineTo(x, ARENA.height - ARENA.padding);
+    ctx.moveTo(x, p);
+    ctx.lineTo(x, ARENA.height - p);
     ctx.stroke();
   }
-  for (let y = ARENA.padding; y <= ARENA.height - ARENA.padding; y += gridSize) {
+  for (let y = p + gridSize; y < ARENA.height - p; y += gridSize) {
     ctx.beginPath();
-    ctx.moveTo(ARENA.padding, y);
-    ctx.lineTo(ARENA.width - ARENA.padding, y);
+    ctx.moveTo(p, y);
+    ctx.lineTo(ARENA.width - p, y);
     ctx.stroke();
   }
 
-  // Center court line
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
-  ctx.lineWidth = 3;
-  ctx.setLineDash([12, 10]);
+  // Attack / Throw Zone lines (left & right)
+  const leftAttackX = p + cw * 0.28;
+  const rightAttackX = p + cw * 0.72;
+  ctx.strokeStyle = 'rgba(248, 250, 252, 0.14)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 8]);
   ctx.beginPath();
-  ctx.moveTo(ARENA.width / 2, ARENA.padding);
-  ctx.lineTo(ARENA.width / 2, ARENA.height - ARENA.padding);
+  ctx.moveTo(leftAttackX, p);
+  ctx.lineTo(leftAttackX, ARENA.height - p);
+  ctx.moveTo(rightAttackX, p);
+  ctx.lineTo(rightAttackX, ARENA.height - p);
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Center circle
+  // End-zone goal arcs
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.arc(ARENA.width / 2, ARENA.height / 2, 70, 0, Math.PI * 2);
+  ctx.arc(p, midY, 95, -Math.PI / 2, Math.PI / 2);
   ctx.stroke();
 
-  // Arena border
-  ctx.strokeStyle = '#38bdf8';
+  ctx.strokeStyle = 'rgba(244, 63, 94, 0.28)';
+  ctx.beginPath();
+  ctx.arc(ARENA.width - p, midY, 95, Math.PI / 2, (Math.PI * 3) / 2);
+  ctx.stroke();
+
+  // Center court line
+  ctx.save();
+  ctx.strokeStyle = 'rgba(248, 250, 252, 0.45)';
+  ctx.shadowColor = 'rgba(56, 189, 248, 0.5)';
+  ctx.shadowBlur = 8;
   ctx.lineWidth = 3;
-  ctx.strokeRect(
-    ARENA.padding,
-    ARENA.padding,
-    ARENA.width - ARENA.padding * 2,
-    ARENA.height - ARENA.padding * 2
-  );
+  ctx.beginPath();
+  ctx.moveTo(midX, p);
+  ctx.lineTo(midX, ARENA.height - p);
+  ctx.stroke();
+  ctx.restore();
+
+  // Center circle (outer & inner ring)
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(midX, midY, 72, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(248, 250, 252, 0.22)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(midX, midY, 44, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Center spot
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
+  ctx.beginPath();
+  ctx.arc(midX, midY, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Zone labels on floor
+  ctx.font = 'bold 12px Segoe UI, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+  ctx.fillText('HOME ZONE', p + cw * 0.14, p + 22);
+  ctx.fillStyle = 'rgba(244, 63, 94, 0.28)';
+  ctx.fillText('OPPONENT ZONE', p + cw * 0.86, p + 22);
+
+  // Court boundary with neon arcade glow
+  ctx.save();
+  ctx.strokeStyle = '#38bdf8';
+  ctx.shadowColor = 'rgba(56, 189, 248, 0.65)';
+  ctx.shadowBlur = 12;
+  ctx.lineWidth = 3.5;
+  ctx.strokeRect(p, p, cw, ch);
+  ctx.restore();
+
+  // Corner accent brackets
+  const cornerLen = 18;
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 3;
+  const corners = [
+    [p, p, 1, 1],
+    [ARENA.width - p, p, -1, 1],
+    [p, ARENA.height - p, 1, -1],
+    [ARENA.width - p, ARENA.height - p, -1, -1],
+  ];
+  for (const [cx, cy, sx, sy] of corners) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + sy * cornerLen);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx + sx * cornerLen, cy);
+    ctx.stroke();
+  }
 }
 
 function draw() {
