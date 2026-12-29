@@ -6,6 +6,9 @@ const ctx = canvas.getContext('2d');
 // UI Elements
 const scoreEl = document.getElementById('scoreValue');
 const waveEl = document.getElementById('waveValue');
+const timerEl = document.getElementById('timerValue');
+const ballsEl = document.getElementById('ballsValue');
+const enemiesEl = document.getElementById('enemiesValue');
 const bestEl = document.getElementById('bestValue');
 const livesEl = document.getElementById('livesDisplay');
 const dashBarEl = document.getElementById('dashBar');
@@ -97,6 +100,7 @@ const ARENA = {
 let gameState = 'start'; // 'start', 'playing', 'paused', 'gameover'
 let score = 0;
 let wave = 1;
+let elapsedTime = 0;
 let bestScore = Number(localStorage.getItem('dodgeball_best') || 0);
 bestEl.textContent = bestScore;
 
@@ -246,6 +250,7 @@ function triggerShake(intensity, duration) {
 function startGame() {
   score = 0;
   wave = 1;
+  elapsedTime = 0;
   player = createPlayer();
   enemies = [];
   balls = [];
@@ -372,6 +377,12 @@ function updateHUD() {
   waveEl.textContent = wave;
   bestEl.textContent = bestScore;
 
+  const mins = String(Math.floor(elapsedTime / 60)).padStart(2, '0');
+  const secs = String(Math.floor(elapsedTime % 60)).padStart(2, '0');
+  timerEl.textContent = `${mins}:${secs}`;
+  ballsEl.textContent = balls.length + (player.hasBall ? 1 : 0);
+  enemiesEl.textContent = enemies.length;
+
   livesEl.innerHTML = '';
   for (let i = 0; i < player.maxLives; i++) {
     const heart = document.createElement('div');
@@ -393,6 +404,7 @@ function clampToArena(entity) {
 }
 
 function update(dt) {
+  elapsedTime += dt;
   if (waveBannerTimer > 0) waveBannerTimer -= dt;
   if (shakeTime > 0) shakeTime -= dt;
 
