@@ -17,13 +17,18 @@ const volumeSlider = document.getElementById('volumeSlider');
 
 const startOverlay = document.getElementById('startOverlay');
 const pauseOverlay = document.getElementById('pauseOverlay');
+const victoryOverlay = document.getElementById('victoryOverlay');
 const gameOverOverlay = document.getElementById('gameOverOverlay');
+const victoryScoreEl = document.getElementById('victoryScore');
+const victoryWaveEl = document.getElementById('victoryWave');
 const finalScoreEl = document.getElementById('finalScore');
 const finalWaveEl = document.getElementById('finalWave');
 
 document.getElementById('startBtn').addEventListener('click', startGame);
 document.getElementById('resumeBtn').addEventListener('click', togglePause);
 document.getElementById('restartPauseBtn').addEventListener('click', startGame);
+document.getElementById('nextLevelBtn').addEventListener('click', nextLevel);
+document.getElementById('replayVictoryBtn').addEventListener('click', startGame);
 document.getElementById('restartBtn').addEventListener('click', startGame);
 
 // Audio Synthesizer & Background Music (Web Audio API)
@@ -329,6 +334,7 @@ function startGame() {
 
   startOverlay.classList.remove('active');
   pauseOverlay.classList.remove('active');
+  victoryOverlay.classList.remove('active');
   gameOverOverlay.classList.remove('active');
   gameState = 'playing';
   startMusic();
@@ -346,6 +352,16 @@ function togglePause() {
     lastTime = performance.now();
     requestAnimationFrame(gameLoop);
   }
+}
+
+function nextLevel() {
+  wave += 1;
+  victoryOverlay.classList.remove('active');
+  spawnWave(wave);
+  updateHUD();
+  gameState = 'playing';
+  lastTime = performance.now();
+  requestAnimationFrame(gameLoop);
 }
 
 function gameOver() {
@@ -989,15 +1005,22 @@ function update(dt) {
     if (ft.life <= 0) floatingTexts.splice(i, 1);
   }
 
-  // Next wave check
+  // Next wave check -> show Victory / Level Cleared screen
   if (enemies.length === 0) {
     const roundBonus = 250 * wave;
-    wave += 1;
     score += roundBonus;
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem('dodgeball_best', String(bestScore));
+    }
     player.celebrateTimer = 1.0;
     spawnParticles(player.x, player.y, '#4ade80', 24);
-    spawnFloatingText(ARENA.width / 2, ARENA.height / 2 - 40, `ROUND CLEAR +${roundBonus}`, '#4ade80');
-    spawnWave(wave);
+    updateHUD();
+    victoryScoreEl.textContent = score;
+    victoryWaveEl.textContent = wave;
+    gameState = 'victory';
+    victoryOverlay.classList.add('active');
+    return;
   }
 
   updateHUD();
