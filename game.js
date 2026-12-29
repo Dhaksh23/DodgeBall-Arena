@@ -157,6 +157,7 @@ let balls = [];
 let particles = [];
 let floatingTexts = [];
 let waveBannerTimer = 0;
+let tutorialProgress = { moved: false, thrown: false, dodged: false, caught: false };
 
 function createPlayer() {
   return {
@@ -256,6 +257,7 @@ function startGame() {
   balls = [];
   particles = [];
   floatingTexts = [];
+  tutorialProgress = { moved: false, thrown: false, dodged: false, caught: false };
   spawnWave(wave);
   updateHUD();
 
@@ -349,6 +351,7 @@ function triggerDash() {
   player.dashTimer = 0.16;
   player.dashCooldown = player.dashCooldownMax;
   player.invulnTimer = Math.max(player.invulnTimer, 0.22);
+  tutorialProgress.dodged = true;
   spawnParticles(player.x, player.y, '#38bdf8', 10);
   playSound('dash');
 
@@ -379,6 +382,7 @@ function playerThrow() {
   balls.push(createBall(bx, by, Math.cos(angle) * speed, Math.sin(angle) * speed, 'player'));
   player.hasBall = false;
   player.throwCooldown = player.throwCooldownMax;
+  tutorialProgress.thrown = true;
   playSound('throw');
 }
 
@@ -455,6 +459,7 @@ function update(dt) {
     let targetVx = 0;
     let targetVy = 0;
     if (dx !== 0 || dy !== 0) {
+      tutorialProgress.moved = true;
       const len = Math.hypot(dx, dy);
       targetVx = (dx / len) * player.speed;
       targetVy = (dy / len) * player.speed;
@@ -684,6 +689,7 @@ function update(dt) {
         player.hasBall = true;
         player.catchTimer = 0;
         player.catchFlashTimer = 0.3;
+        tutorialProgress.caught = true;
         player.invulnTimer = Math.max(player.invulnTimer, 0.25);
         score += 150 * wave;
         spawnParticles(player.x, player.y, '#facc15', 18);
@@ -1075,27 +1081,30 @@ function draw() {
     ctx.fillText(wave === 1 ? 'LEVEL 1: TUTORIAL' : `LEVEL ${wave}`, ARENA.width / 2, ARENA.height / 2 - 90);
   }
 
-  // Progressive tutorial control hints on Level 1
+  // Interactive tutorial control hints on Level 1 (disappear as each action is mastered)
   if (wave === 1) {
     let hint = '';
-    if (elapsedTime < 4) {
-      hint = 'TUTORIAL 1/4: Move with WASD or Arrow Keys';
-    } else if (elapsedTime < 8) {
-      hint = 'TUTORIAL 2/4: Aim with Mouse & Press SPACE (or Click) to Throw';
-    } else if (elapsedTime < 12) {
-      hint = 'TUTORIAL 3/4: Press SHIFT to Dash & Dodge incoming balls';
-    } else {
-      hint = 'TUTORIAL 4/4: Press E right before impact to CATCH enemy balls!';
+    if (!tutorialProgress.moved) {
+      hint = 'TUTORIAL: Move with WASD or Arrow Keys';
+    } else if (!tutorialProgress.thrown) {
+      hint = 'TUTORIAL: Aim with Mouse & Press SPACE (or Click) to Throw';
+    } else if (!tutorialProgress.dodged) {
+      hint = 'TUTORIAL: Press SHIFT to Dash & Dodge';
+    } else if (!tutorialProgress.caught) {
+      hint = 'TUTORIAL: Press E right before impact to CATCH an enemy ball!';
     }
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-    ctx.fillRect(ARENA.width / 2 - 260, ARENA.height - 62, 520, 30);
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(ARENA.width / 2 - 260, ARENA.height - 62, 520, 30);
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = 'bold 14px Segoe UI, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(hint, ARENA.width / 2, ARENA.height - 42);
+
+    if (hint) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+      ctx.fillRect(ARENA.width / 2 - 260, ARENA.height - 62, 520, 30);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(ARENA.width / 2 - 260, ARENA.height - 62, 520, 30);
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 14px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(hint, ARENA.width / 2, ARENA.height - 42);
+    }
   }
 
   // Damage feedback vignette & popup
