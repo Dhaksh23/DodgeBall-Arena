@@ -303,6 +303,20 @@ function spawnWave(waveNum) {
     tutorialEnemy.aimDuration = 1.25;
     tutorialEnemy.aimTimer = 2.2;
     enemies.push(tutorialEnemy);
+  } else if (waveNum === 2) {
+    // Level 2: Multiple intelligent enemies with faster throws & mixed attack patterns
+    const level2Patterns = ['normal', 'sniper', 'spread', 'normal'];
+    const colorMap = { normal: '#f43f5e', sniper: '#a855f7', spread: '#f97316' };
+    for (let i = 0; i < level2Patterns.length; i++) {
+      const x = ARENA.width * 0.64 + Math.random() * (ARENA.width * 0.28);
+      const y = ARENA.padding + 50 + (i / (level2Patterns.length - 1)) * (ARENA.height - ARENA.padding * 2 - 100);
+      const e = createEnemy(x, y, 1.18);
+      e.pattern = level2Patterns[i];
+      e.color = colorMap[e.pattern];
+      e.hasBall = true;
+      e.aimTimer = 0.6 + Math.random() * 1.1; // unpredictable staggered throws
+      enemies.push(e);
+    }
   } else {
     const count = Math.min(2 + waveNum, 9);
     const speedMult = 1 + (waveNum - 1) * 0.08;
