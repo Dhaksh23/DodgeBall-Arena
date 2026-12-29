@@ -530,6 +530,18 @@ function update(dt) {
     b.x += b.vx * dt;
     b.y += b.vy * dt;
 
+    // Air drag & natural deceleration
+    if (b.owner !== 'neutral') {
+      const drag = Math.pow(0.82, dt);
+      b.vx *= drag;
+      b.vy *= drag;
+      if (Math.hypot(b.vx, b.vy) < 85) {
+        b.owner = 'neutral';
+        b.vx = 0;
+        b.vy = 0;
+      }
+    }
+
     // Wall collisions
     let bounced = false;
     if (b.x - b.radius < ARENA.padding) {
@@ -634,6 +646,40 @@ function update(dt) {
           updateHUD();
           gameOver();
           return;
+        }
+      }
+    }
+  }
+
+  // Ball-to-ball elastic collisions
+  for (let i = 0; i < balls.length; i++) {
+    for (let j = i + 1; j < balls.length; j++) {
+      const a = balls[i];
+      const b = balls[j];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = a.radius + b.radius;
+      if (dist > 0 && dist < minDist) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const overlap = (minDist - dist) * 0.5;
+        a.x -= nx * overlap;
+        a.y -= ny * overlap;
+        b.x += nx * overlap;
+        b.y += ny * overlap;
+
+        const dvx = a.vx - b.vx;
+        const dvy = a.vy - b.vy;
+        const relVel = dvx * nx + dvy * ny;
+        if (relVel > 0) {
+          const restitution = 0.85;
+          const impulse = relVel * restitution;
+          a.vx -= impulse * nx;
+          a.vy -= impulse * ny;
+          b.vx += impulse * nx;
+          b.vy += impulse * ny;
+          spawnParticles((a.x + b.x) / 2, (a.y + b.y) / 2, '#94a3b8', 4);
         }
       }
     }
