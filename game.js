@@ -114,7 +114,11 @@ window.addEventListener('keydown', (e) => {
   if ((k === 'p' || k === 'escape') && (gameState === 'playing' || gameState === 'paused')) {
     togglePause();
   }
-  if ((k === ' ' || k === 'shift') && gameState === 'playing') {
+  if (k === ' ' && gameState === 'playing') {
+    e.preventDefault();
+    playerThrow();
+  }
+  if (k === 'shift' && gameState === 'playing') {
     e.preventDefault();
     triggerDash();
   }
@@ -160,6 +164,8 @@ function createPlayer() {
     dashTimer: 0,
     dashCooldown: 0,
     dashCooldownMax: 1.6,
+    throwCooldown: 0,
+    throwCooldownMax: 0.45,
     dashVx: 0,
     dashVy: 0,
     color: '#38bdf8',
@@ -313,13 +319,14 @@ function triggerDash() {
 }
 
 function playerThrow() {
-  if (!player.hasBall) return;
+  if (!player.hasBall || player.throwCooldown > 0) return;
   const angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
-  const speed = 640;
+  const speed = 660;
   const bx = player.x + Math.cos(angle) * (player.radius + 12);
   const by = player.y + Math.sin(angle) * (player.radius + 12);
   balls.push(createBall(bx, by, Math.cos(angle) * speed, Math.sin(angle) * speed, 'player'));
   player.hasBall = false;
+  player.throwCooldown = player.throwCooldownMax;
   playSound('throw');
 }
 
@@ -356,6 +363,9 @@ function update(dt) {
   if (player.invulnTimer > 0) player.invulnTimer -= dt;
   if (player.dashCooldown > 0) {
     player.dashCooldown = Math.max(0, player.dashCooldown - dt);
+  }
+  if (player.throwCooldown > 0) {
+    player.throwCooldown = Math.max(0, player.throwCooldown - dt);
   }
 
   // Player movement
