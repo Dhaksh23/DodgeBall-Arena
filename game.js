@@ -175,6 +175,7 @@ function createPlayer() {
     catchCooldown: 0,
     catchCooldownMax: 0.75,
     catchFlashTimer: 0,
+    damageFlashTimer: 0,
     dashVx: 0,
     dashVy: 0,
     color: '#38bdf8',
@@ -394,6 +395,9 @@ function update(dt) {
   }
   if (player.catchFlashTimer > 0) {
     player.catchFlashTimer = Math.max(0, player.catchFlashTimer - dt);
+  }
+  if (player.damageFlashTimer > 0) {
+    player.damageFlashTimer = Math.max(0, player.damageFlashTimer - dt);
   }
 
   // Player movement
@@ -649,6 +653,7 @@ function update(dt) {
       if (player.invulnTimer <= 0 && distToPlayer < player.radius + b.radius) {
         player.lives -= 1;
         player.invulnTimer = 1.2;
+        player.damageFlashTimer = 0.4;
         spawnParticles(player.x, player.y, '#38bdf8', 22);
         triggerShake(10, 0.25);
         playSound('hit');
@@ -1007,6 +1012,18 @@ function draw() {
     ctx.font = 'bold 36px Segoe UI, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(`WAVE ${wave}`, ARENA.width / 2, ARENA.height / 2 - 90);
+  }
+
+  // Damage feedback vignette & popup
+  if (player.damageFlashTimer > 0) {
+    const alpha = (player.damageFlashTimer / 0.4) * 0.35;
+    ctx.fillStyle = `rgba(244, 63, 94, ${alpha})`;
+    ctx.fillRect(0, 0, ARENA.width, ARENA.height);
+
+    ctx.fillStyle = `rgba(244, 63, 94, ${player.damageFlashTimer / 0.4})`;
+    ctx.font = 'bold 18px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('-1 LIFE', player.x, player.y - player.radius - 16);
   }
 
   ctx.restore();
