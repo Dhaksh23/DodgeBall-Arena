@@ -194,6 +194,10 @@ window.addEventListener('keyup', (e) => {
   keys[e.key.toLowerCase()] = false;
 });
 
+window.addEventListener('blur', () => {
+  for (const k in keys) keys[k] = false;
+});
+
 canvas.addEventListener('mousemove', (e) => {
   const rect = canvas.getBoundingClientRect();
   const scaleX = canvas.width / rect.width;
@@ -505,6 +509,8 @@ function playerThrow() {
   playSound('throw');
 }
 
+let lastRenderedLives = -1;
+
 function updateHUD() {
   scoreEl.textContent = score;
   waveEl.textContent = wave;
@@ -516,11 +522,14 @@ function updateHUD() {
   ballsEl.textContent = balls.length + (player.hasBall ? 1 : 0);
   enemiesEl.textContent = enemies.length;
 
-  livesEl.innerHTML = '';
-  for (let i = 0; i < player.maxLives; i++) {
-    const heart = document.createElement('div');
-    heart.className = 'heart' + (i >= player.lives ? ' lost' : '');
-    livesEl.appendChild(heart);
+  if (lastRenderedLives !== player.lives) {
+    lastRenderedLives = player.lives;
+    livesEl.innerHTML = '';
+    for (let i = 0; i < player.maxLives; i++) {
+      const heart = document.createElement('div');
+      heart.className = 'heart' + (i >= player.lives ? ' lost' : '');
+      livesEl.appendChild(heart);
+    }
   }
 
   const dashPct = Math.max(0, 1 - player.dashCooldown / player.dashCooldownMax) * 100;
