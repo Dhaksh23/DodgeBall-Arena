@@ -156,6 +156,10 @@ let enemies = [];
 let balls = [];
 let particles = [];
 let floatingTexts = [];
+let barriers = [];
+let rotators = [];
+let dangerZones = [];
+let dangerSpawnTimer = 4;
 let waveBannerTimer = 0;
 let tutorialProgress = { moved: false, thrown: false, dodged: false, caught: false };
 
@@ -257,6 +261,10 @@ function startGame() {
   balls = [];
   particles = [];
   floatingTexts = [];
+  barriers = [];
+  rotators = [];
+  dangerZones = [];
+  dangerSpawnTimer = 4;
   tutorialProgress = { moved: false, thrown: false, dodged: false, caught: false };
   spawnWave(wave);
   updateHUD();
@@ -334,6 +342,27 @@ function spawnWave(waveNum) {
     const bx = ARENA.width * 0.45 + Math.random() * (ARENA.width * 0.1);
     const by = ARENA.padding + 50 + Math.random() * (ARENA.height - ARENA.padding * 2 - 100);
     balls.push(createBall(bx, by, 0, 0, 'neutral'));
+  }
+
+  // Spawn arena hazards on Level 2+
+  barriers = [];
+  rotators = [];
+  dangerZones = [];
+  if (waveNum >= 2) {
+    barriers.push({
+      x: ARENA.width * 0.48,
+      y: ARENA.height * 0.3,
+      w: 14,
+      h: 90,
+      vy: 110,
+    });
+    rotators.push({
+      x: ARENA.width * 0.5,
+      y: ARENA.height * 0.5,
+      length: 90,
+      angle: 0,
+      speed: 1.4 + waveNum * 0.15,
+    });
   }
 
   waveBannerTimer = 1.6;
@@ -593,6 +622,55 @@ function update(dt) {
     clampToArena(enemy);
   }
 
+  // Update moving barriers & rotating obstacles
+  for (const bar of barriers) {
+    bar.y += bar.vy * dt;
+    if (bar.y < ARENA.padding + 20 || bar.y + bar.h > ARENA.height - ARENA.padding - 20) {
+      bar.vy *= -1;
+      bar.y = Math.max(ARENA.padding + 20, Math.min(ARENA.height - ARENA.padding - 20 - bar.h, bar.y));
+    }
+  }
+  for (const rot of rotators) {
+    rot.angle += rot.speed * dt;
+  }
+
+  // Update temporary danger zones (Level 2+)
+  if (wave >= 2) {
+    dangerSpawnTimer -= dt;
+    if (dangerSpawnTimer <= 0) {
+      dangerSpawnTimer = 4.5 + Math.random() * 2.5;
+      dangerZones.push({
+        x: ARENA.padding + 90 + Math.random() * (ARENA.width - ARENA.padding * 2 - 180),
+        y: ARENA.padding + 80 + Math.random() * (ARENA.height - ARENA.padding * 2 - 160),
+        radius: 56,
+        warningTimer: 1.4,
+        activeTimer: 2.4,
+      });
+    }
+  }
+  for (let i = dangerZones.length - 1; i >= 0; i--) {
+    const dz = dangerZones[i];
+    if (dz.warningTimer > 0) {
+      dz.warningTimer -= dt;
+    } else {
+      dz.activeTimer -= dt;
+      if (player.invulnTimer <= 0 && Math.hypot(player.x - dz.x, player.y - dz.y) < dz.radius + player.radius * 0.6) {
+        player.lives -= 1;
+        player.invulnTimer = 1.2;
+        player.damageFlashTimer = 0.4;
+        spawnParticles(player.x, player.y, '#f43f5e', 18);
+        triggerShake(9, 0.22);
+        playSound('hit');
+        if (player.lives <= 0) {
+          updateHUD();
+          gameOver();
+          return;
+        }
+      }
+      if (dz.activeTimer <= 0) dangerZones.splice(i, 1);
+    }
+  }
+
   // Balls update
   for (let i = balls.length - 1; i >= 0; i--) {
     const b = balls[i];
@@ -646,6 +724,38 @@ function update(dt) {
         b.owner = 'neutral';
         b.vx = 0;
         b.vy = 0;
+      }
+    }
+
+    // Ball vs moving barriers
+    for (const bar of barriers) {
+      if (
+        b.x + b.radius > bar.x &&
+        b.x - b.radius < bar.x + bar.w &&
+        b.y + b.radius > bar.y &&
+        b.y - b.radius < bar.y + bar.h
+      ) {
+        b.vx *= -1;
+        b.x += b.vx > 0 ? 6 : -6;
+        spawnParticles(b.x, b.y, '#38bdf8', 5);
+      }
+    }
+
+    // Ball vs rotating obstacles
+    for (const rot of rotators) {
+      const half = rot.length / 2;
+      const cos = Math.cos(rot.angle);
+      const sin = Math.sin(rot.angle);
+      const dxR = b.x - rot.x;
+      const dyR = b.y - rot.y;
+      const localX = dxR * cos + dyR * sin;
+      const localY = -dxR * sin + dyR * cos;
+      if (Math.abs(localX) < half + b.radius && Math.abs(localY) < 7 + b.radius) {
+        b.vx *= -0.95;
+        b.vy *= -0.95;
+        b.x += b.vx * dt * 2;
+        b.y += b.vy * dt * 2;
+        spawnParticles(b.x, b.y, '#facc15', 5);
       }
     }
 
@@ -948,6 +1058,48 @@ function draw() {
   }
 
   drawArena();
+
+  // Draw temporary danger zones
+  for (const dz of dangerZones) {
+    if (dz.warningTimer > 0) {
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(dz.x, dz.y, dz.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.28)';
+      ctx.strokeStyle = '#f43f5e';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(dz.x, dz.y, dz.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  // Draw moving barriers
+  for (const bar of barriers) {
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.5;
+    ctx.fillRect(bar.x, bar.y, bar.w, bar.h);
+    ctx.strokeRect(bar.x, bar.y, bar.w, bar.h);
+  }
+
+  // Draw rotating obstacles
+  for (const rot of rotators) {
+    ctx.save();
+    ctx.translate(rot.x, rot.y);
+    ctx.rotate(rot.angle);
+    ctx.fillStyle = '#facc15';
+    ctx.shadowColor = '#facc15';
+    ctx.shadowBlur = 10;
+    ctx.fillRect(-rot.length / 2, -5, rot.length, 10);
+    ctx.restore();
+  }
 
   // Aiming line for player when holding a ball
   if (player.hasBall) {
