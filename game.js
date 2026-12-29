@@ -293,13 +293,23 @@ function gameOver() {
 
 function spawnWave(waveNum) {
   enemies = [];
-  const count = Math.min(2 + waveNum, 9);
-  const speedMult = 1 + (waveNum - 1) * 0.08;
+  if (waveNum === 1) {
+    // Level 1 Tutorial: 1 slow, predictable enemy
+    const tutorialEnemy = createEnemy(ARENA.width * 0.76, ARENA.height / 2, 0.55);
+    tutorialEnemy.pattern = 'normal';
+    tutorialEnemy.color = '#f43f5e';
+    tutorialEnemy.aimDuration = 1.25;
+    tutorialEnemy.aimTimer = 2.2;
+    enemies.push(tutorialEnemy);
+  } else {
+    const count = Math.min(2 + waveNum, 9);
+    const speedMult = 1 + (waveNum - 1) * 0.08;
 
-  for (let i = 0; i < count; i++) {
-    const x = ARENA.width * 0.62 + Math.random() * (ARENA.width * 0.3);
-    const y = ARENA.padding + 40 + Math.random() * (ARENA.height - ARENA.padding * 2 - 80);
-    enemies.push(createEnemy(x, y, speedMult));
+    for (let i = 0; i < count; i++) {
+      const x = ARENA.width * 0.62 + Math.random() * (ARENA.width * 0.3);
+      const y = ARENA.padding + 40 + Math.random() * (ARENA.height - ARENA.padding * 2 - 80);
+      enemies.push(createEnemy(x, y, speedMult));
+    }
   }
 
   // Spawn a couple of neutral balls in the center
@@ -537,10 +547,11 @@ function update(dt) {
         enemy.isAiming = true;
       }
       if (enemy.aimTimer <= 0) {
-        const baseSpeed = Math.min(540, 380 + wave * 18);
+        const isTutorial = wave === 1;
+        const baseSpeed = isTutorial ? 300 : Math.min(540, 380 + wave * 18);
         const speedMult = enemy.pattern === 'sniper' ? 1.3 : enemy.pattern === 'spread' ? 0.85 : 1;
         const ballSpeed = baseSpeed * speedMult;
-        const leadScale = enemy.pattern === 'sniper' ? 0.85 : 0.65;
+        const leadScale = isTutorial ? 0 : enemy.pattern === 'sniper' ? 0.85 : 0.65;
         const leadTime = Math.min(0.5, (distToPlayer / ballSpeed) * leadScale);
         const targetX = player.x + (player.vx || 0) * leadTime;
         const targetY = player.y + (player.vy || 0) * leadTime;
@@ -1061,7 +1072,30 @@ function draw() {
     ctx.fillStyle = `rgba(248, 250, 252, ${Math.min(1, waveBannerTimer)})`;
     ctx.font = 'bold 36px Segoe UI, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(`WAVE ${wave}`, ARENA.width / 2, ARENA.height / 2 - 90);
+    ctx.fillText(wave === 1 ? 'LEVEL 1: TUTORIAL' : `LEVEL ${wave}`, ARENA.width / 2, ARENA.height / 2 - 90);
+  }
+
+  // Progressive tutorial control hints on Level 1
+  if (wave === 1) {
+    let hint = '';
+    if (elapsedTime < 4) {
+      hint = 'TUTORIAL 1/4: Move with WASD or Arrow Keys';
+    } else if (elapsedTime < 8) {
+      hint = 'TUTORIAL 2/4: Aim with Mouse & Press SPACE (or Click) to Throw';
+    } else if (elapsedTime < 12) {
+      hint = 'TUTORIAL 3/4: Press SHIFT to Dash & Dodge incoming balls';
+    } else {
+      hint = 'TUTORIAL 4/4: Press E right before impact to CATCH enemy balls!';
+    }
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.fillRect(ARENA.width / 2 - 260, ARENA.height - 62, 520, 30);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(ARENA.width / 2 - 260, ARENA.height - 62, 520, 30);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 14px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(hint, ARENA.width / 2, ARENA.height - 42);
   }
 
   // Damage feedback vignette & popup
