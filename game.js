@@ -160,6 +160,7 @@ let barriers = [];
 let rotators = [];
 let dangerZones = [];
 let dangerSpawnTimer = 4;
+let crossfireTimer = 6.5;
 let waveBannerTimer = 0;
 let tutorialProgress = { moved: false, thrown: false, dodged: false, caught: false };
 
@@ -265,6 +266,7 @@ function startGame() {
   rotators = [];
   dangerZones = [];
   dangerSpawnTimer = 4;
+  crossfireTimer = 6.5;
   tutorialProgress = { moved: false, thrown: false, dodged: false, caught: false };
   spawnWave(wave);
   updateHUD();
@@ -632,6 +634,21 @@ function update(dt) {
   }
   for (const rot of rotators) {
     rot.angle += rot.speed * dt;
+  }
+
+  // Coordinated simultaneous crossfire attacks (Level 2+)
+  if (wave >= 2 && enemies.length >= 2) {
+    crossfireTimer -= dt;
+    if (crossfireTimer <= 0) {
+      crossfireTimer = Math.max(4.5, 7.5 - wave * 0.3);
+      for (const e of enemies) {
+        if (e.hasBall) {
+          e.aimTimer = Math.min(e.aimTimer, 0.7);
+          e.isAiming = true;
+        }
+      }
+      spawnFloatingText(ARENA.width / 2, ARENA.padding + 44, 'CROSSFIRE INCOMING!', '#f43f5e');
+    }
   }
 
   // Update temporary danger zones (Level 2+)
